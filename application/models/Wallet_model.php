@@ -39,28 +39,30 @@ class Wallet_model extends CI_Model {
     public function updateBalance($wallet_id, $new_balance) {
         // Use transaction to prevent race conditions
         $this->db->trans_start();
-        
-        // Get current balance (FOR UPDATE lock)
-        $wallet = $this->db->select('balance')
-            ->where('id', $wallet_id)
-            ->get($this->table)
-            ->row_array();
-        
+
+        // Get current balance with FOR UPDATE lock to prevent race conditions
+        // This locks the row until the transaction is committed or rolled back
+        $query = $this->db->query(
+            "SELECT balance FROM {$this->table} WHERE id = ? FOR UPDATE",
+            array($wallet_id)
+        );
+        $wallet = $query->row_array();
+
         if (!$wallet) {
             $this->db->trans_rollback();
             return FALSE;
         }
-        
+
         // Update balance
         $update_result = $this->db->where('id', $wallet_id)->update($this->table, [
             'balance' => $new_balance,
             'updated_at' => date('Y-m-d H:i:s')
         ]);
-        
+
         if ($this->db->trans_complete() === FALSE) {
             return FALSE;
         }
-        
+
         return $update_result;
     }
     
